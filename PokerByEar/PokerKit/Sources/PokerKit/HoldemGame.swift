@@ -88,7 +88,7 @@ public struct HoldemGame: Codable, Sendable {
     static let bigBlinds = [20, 30, 40, 60, 100, 150, 200, 300, 400, 600, 1000]
 
     public init(names: [String], startingStack: Int = 1000) {
-        precondition((2...9).contains(names.count))
+        precondition((2...10).contains(names.count))
         players = names.enumerated().map { Player(id: $0.offset, name: $0.element, stack: startingStack) }
         button = names.count - 1
     }

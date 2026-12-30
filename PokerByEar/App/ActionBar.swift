@@ -6,7 +6,7 @@ import SwiftUI
 struct ActionBar: View {
     @Environment(GameModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var allInAction: Action?
+    @AccessibilityFocusState private var amountFocused: Bool
 
     private var game: HoldemGame { model.game }
 
@@ -17,27 +17,33 @@ struct ActionBar: View {
             let layout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
             layout {
-                Button { model.act(.fold) } label: { label("Fold") }
+                Button { model.foldAction() } label: { label(foldTitle) }
                     .buttonStyle(.bordered)
-                    .disabled(!model.isMyTurn)
+                    .disabled(!model.isMyTurn && !model.canActEarly)
+                    .tableGestures(model)
                     .keyboardShortcut("1")
-                Button(action: primaryAction) { label(primaryTitle) }
+                Button { model.primaryAction() } label: { label(primaryTitle) }
                     .buttonStyle(.borderedProminent)
                     .disabled(!primaryEnabled)
+                    .tableGestures(model)
                     .keyboardShortcut("2")
-                Button { perform(.raise(to: model.raiseAmount)) } label: { label(raiseTitle) }
+                Button { model.perform(.raise(to: model.raiseAmount)) } label: { label(raiseTitle) }
                     .buttonStyle(.bordered)
                     .disabled(model.sizing == nil)
+                    .tableGestures(model)
                     .keyboardShortcut("3")
             }
         }
         .alert("Go all in?", isPresented: Binding(
-            get: { allInAction != nil }, set: { if !$0 { allInAction = nil } }
-        ), presenting: allInAction) { action in
+            get: { model.pendingAllIn != nil }, set: { if !$0 { model.pendingAllIn = nil } }
+        ), presenting: model.pendingAllIn) { action in
             Button("All in") { model.act(action) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("This bets all \(game.players[0].stack) of your chips.")
+        }
+        .onChange(of: model.isChoosingRaise) { _, choosing in
+            if choosing { amountFocused = true }
         }
     }
 
@@ -70,6 +76,8 @@ struct ActionBar: View {
             @unknown default: break
             }
         }
+        .accessibilityFocused($amountFocused)
+        .tableGestures(model)
     }
 
     private var amountValue: String {
@@ -95,6 +103,7 @@ struct ActionBar: View {
                 }
                 .buttonStyle(.bordered)
                 .disabled(amount == nil)
+                .tableGestures(model)
                 .accessibilityLabel("Set raise to \(preset.rawValue.lowercased())")
                 .accessibilityValue(amount.map { "\($0)" } ?? "")
                 .accessibilityAddTraits(amount != nil && amount == model.raiseAmount ? .isSelected : [])
@@ -108,38 +117,24 @@ struct ActionBar: View {
         return game.legalActions?.isOpeningBet == true ? "Bet \(model.raiseAmount)" : "Raise to \(model.raiseAmount)"
     }
 
-    // MARK: Primary button
+    // MARK: Fold and primary buttons
+
+    private var foldTitle: String {
+        guard model.canActEarly else { return "Fold" }
+        return model.earlyAction?.kind == .checkOrFold ? "Cancel early fold" : "Fold early"
+    }
 
     private var primaryTitle: String {
         if model.isMyTurn { return model.narrator.callLabel(game) }
+        if model.canActEarly {
+            return model.earlyAction?.kind == .checkOrCall ? "Cancel early choice" : model.narrator.earlyCallLabel(game)
+        }
         if game.isGameOver { return "New game" }
         if game.isHandOver { return "Next hand" }
         return model.canSkip ? "Skip to result" : "Waiting"
     }
 
-    private var primaryEnabled: Bool { model.isMyTurn || game.isHandOver || model.canSkip }
-
-    private func primaryAction() {
-        if model.isMyTurn {
-            perform(game.legalActions?.canCheck == true ? .check : .call)
-        } else if game.isGameOver {
-            model.newGame()
-        } else if game.isHandOver {
-            model.startHand()
-        } else {
-            model.skipToResult()
-        }
-    }
-
-    /// Asks first when the action would commit every chip.
-    private func perform(_ action: Action) {
-        let me = game.players[0]
-        let commitsAll: Bool
-        switch action {
-        case .raise(let to): commitsAll = to == me.bet + me.stack
-        case .call: commitsAll = game.legalActions?.toCall == me.stack
-        case .fold, .check: commitsAll = false
-        }
-        if commitsAll { allInAction = action } else { model.act(action) }
+    private var primaryEnabled: Bool {
+        model.isMyTurn || model.canActEarly || game.isHandOver || model.canSkip
     }
 }

@@ -23,14 +23,37 @@ public struct BotView: Sendable {
     }
 }
 
+public enum Skill: String, CaseIterable, Codable, Sendable {
+    case beginner = "Beginner"
+    case intermediate = "Intermediate"
+    case expert = "Expert"
+}
+
 public struct Bot: Sendable {
     /// How far below the pot odds the bot will still call (0 is disciplined).
     public let looseness: Double
     /// How often the bot raises a good hand, or bluffs, instead of just calling.
     public let aggression: Double
+    /// How far the bot can misjudge its chance of winning, in either direction.
+    var misjudgment = 0.0
+    /// How strongly the bot discounts its hand when an opponent bets big.
+    var caution = 0.0
 
     /// Each seat gets its own style, so opponents can be learned by ear.
-    public static func forSeat(_ seat: Int) -> Bot {
+    public static func forSeat(_ seat: Int, skill: Skill = .intermediate) -> Bot {
+        let style = style(of: seat)
+        switch skill {
+        case .beginner:
+            // Calls too much, raises too little and misreads hands.
+            return Bot(looseness: style.looseness + 0.12, aggression: style.aggression * 0.4, misjudgment: 0.15)
+        case .intermediate:
+            return style
+        case .expert:
+            return Bot(looseness: style.looseness * 0.3, aggression: min(0.8, style.aggression + 0.25), caution: 0.12)
+        }
+    }
+
+    private static func style(of seat: Int) -> Bot {
         let styles = [
             Bot(looseness: 0.02, aggression: 0.45),
             Bot(looseness: 0.10, aggression: 0.25),
@@ -42,7 +65,8 @@ public struct Bot: Sendable {
     }
 
     public func decide<R: RandomNumberGenerator>(_ view: BotView, using rng: inout R) -> Action {
-        let equity = Self.equity(hole: view.hole, board: view.board, opponents: view.opponents, using: &rng)
+        var equity = Self.equity(hole: view.hole, board: view.board, opponents: view.opponents, using: &rng)
+        if misjudgment > 0 { equity += Double.random(in: -misjudgment...misjudgment, using: &rng) }
         let fairShare = 1 / Double(view.opponents + 1)
         let potOdds = Double(view.legal.toCall) / Double(view.pot + view.legal.toCall)
         let roll = Double.random(in: 0..<1, using: &rng)
@@ -65,7 +89,9 @@ public struct Bot: Sendable {
             }
         }
         if view.legal.canCheck { return .check }
-        return equity + looseness >= potOdds + 0.04 ? .call : .fold
+        // Random hands do not bet, so a large bet means the real chance is lower.
+        let betSize = min(1, Double(view.legal.toCall) / Double(max(view.pot - view.legal.toCall, 1)))
+        return equity + looseness - caution * betSize >= potOdds + 0.04 ? .call : .fold
     }
 
     /// Chance of winning against random hands, estimated by dealing out the rest of the cards.

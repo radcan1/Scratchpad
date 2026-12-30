@@ -100,6 +100,33 @@ public struct Narrator: Sendable {
         return parts.joined(separator: " ")
     }
 
+    // MARK: Early actions
+
+    public func confirmation(of early: EarlyAction, in game: HoldemGame) -> String {
+        let me = game.players[0]
+        switch early.kind {
+        case .checkOrFold:
+            return "Folding early. You will check if it is free."
+        case .checkOrCall:
+            let cost = min(game.currentBet - me.bet, me.stack)
+            return cost > 0 ? "Calling \(cost) early, unless someone raises." : "Checking early, unless someone bets."
+        }
+    }
+
+    public func earlyCallLabel(_ game: HoldemGame) -> String {
+        let me = game.players[0]
+        let cost = min(game.currentBet - me.bet, me.stack)
+        return cost > 0 ? "Call \(cost) early" : "Check early"
+    }
+
+    public func cancellation(_ outcome: EarlyAction.Outcome) -> String {
+        switch outcome {
+        case .act: return ""
+        case .cancelledByNewCards: return "New cards, so your early choice is cancelled."
+        case .cancelledByRaise: return "The bet went up, so your early choice is cancelled."
+        }
+    }
+
     // MARK: Element labels
 
     public func boardLabel(_ game: HoldemGame) -> String {

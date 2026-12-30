@@ -20,6 +20,8 @@ struct TableView: View {
                     Text(model.latest.isEmpty ? "Dealing" : model.latest)
                         .font(.body)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityAction(named: "Table summary") { model.speakSummary() }
+                        .tableGestures(model)
                     yourHand
                     board
                     players
@@ -39,7 +41,7 @@ struct TableView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Summary", systemImage: "speaker.wave.2") { model.speakSummary() }
                         .keyboardShortcut("s")
-                        .accessibilityHint("Speaks the whole table. You can also use a two-finger double tap.")
+                        .accessibilityHint("Speaks the whole table.")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("History", systemImage: "list.bullet") { sheet = .history }
@@ -55,7 +57,9 @@ struct TableView: View {
                 }
             }
         }
-        .accessibilityAction(.magicTap) { model.speakSummary() }
+        // Covers the navigation bar, which is outside the table's own elements.
+        .accessibilityAction(.magicTap) { model.primaryGesture() }
+        .accessibilityAction(.escape) { model.foldGesture() }
     }
 
     private var yourHand: some View {
@@ -68,6 +72,8 @@ struct TableView: View {
         .accessibilityLabel(model.narrator.handLabel(game))
         .accessibilityValue(model.narrator.handStrength(game))
         .accessibilityAddTraits(.isHeader)
+        .accessibilityAction(named: "Table summary") { model.speakSummary() }
+        .tableGestures(model)
     }
 
     private var board: some View {
@@ -79,17 +85,20 @@ struct TableView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(model.narrator.boardLabel(game))
             .accessibilityAddTraits(.isHeader)
-            Text("Pot \(game.pot)").font(.title3.bold())
+            .accessibilityAction(named: "Table summary") { model.speakSummary() }
+            .tableGestures(model)
+            Text("Pot \(game.pot)").font(.title3.bold()).tableGestures(model)
         }
     }
 
     private var players: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Players").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("Players").font(.headline).accessibilityAddTraits(.isHeader).tableGestures(model)
             ForEach(game.players) { player in
                 PlayerRow(player: player, game: game)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(model.narrator.playerLabel(player, in: game))
+                    .tableGestures(model)
             }
         }
     }

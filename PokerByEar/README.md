@@ -1,7 +1,15 @@
 # Poker by Ear
 
 Texas Hold'em for iPhone and iPad, designed for VoiceOver first. You play offline, with
-play money, against one to five computer opponents.
+play money, against one to nine computer opponents at three skill levels.
+
+The table gestures follow THETA Poker Pro, which blind players loved and which is no longer
+sold. With VoiceOver on:
+
+- Two-finger double tap: check or call, skip to the result after folding, or next hand.
+- Two-finger scrub: fold, or check when that is free.
+- Three-finger swipe up: choose a raise.
+- Before your turn, the same double tap or scrub chooses early.
 
 ## Run it
 
@@ -23,6 +31,7 @@ Test VoiceOver on a real device: the Simulator has no VoiceOver.
 ## Accessibility rules to keep
 
 - The game waits for VoiceOver to finish speaking before the next opponent acts.
+- Gestures never bet all your chips, or raise, without a second step.
 - Controls never move or disappear, so focus is not lost. The middle button is always the
   next step.
 - Each step is one announcement. Several quick ones would cut each other off.

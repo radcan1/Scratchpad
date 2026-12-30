@@ -15,9 +15,15 @@ final class Announcer: NSObject {
 
     @objc private func announcementDidFinish(_ note: Notification) { finished = true }
 
-    /// Speaks now, without pausing the game.
-    func say(_ text: String) {
-        UIAccessibility.post(notification: .announcement, argument: text)
+    /// Speaks without pausing the game: at once, or after current speech when `queued`.
+    func say(_ text: String, queued: Bool = false) {
+        post(text, queued: queued)
+    }
+
+    private func post(_ text: String, queued: Bool) {
+        UIAccessibility.post(
+            notification: .announcement,
+            argument: NSAttributedString(string: text, attributes: [.accessibilitySpeechQueueAnnouncement: queued]))
     }
 
     /// Speaks after anything already being said, and returns once speech ends.
@@ -33,9 +39,7 @@ final class Announcer: NSObject {
         guard !Task.isCancelled else { return }
 
         finished = false
-        UIAccessibility.post(
-            notification: .announcement,
-            argument: NSAttributedString(string: text, attributes: [.accessibilitySpeechQueueAnnouncement: true]))
+        post(text, queued: true)
 
         // VoiceOver does not always report completion, so never wait forever.
         let deadline = ContinuousClock.now + .seconds(2 + Double(text.count) / 10)

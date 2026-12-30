@@ -241,6 +241,113 @@ final class BotTests: XCTestCase {
     }
 }
 
+/// Heads-up matches between skill levels, switching seats. Returns the share won by `a`.
+func winRate(_ a: Skill, against b: Skill, games: Int) -> Double {
+    let lock = NSLock()
+    var wins = 0
+    DispatchQueue.concurrentPerform(iterations: games) { index in
+        var rng = SeededRNG(state: UInt64(index) &* 7919)
+        var g = HoldemGame(names: ["A", "B"])
+        let seatOfA = index % 2
+        while !g.isGameOver {
+            g.startHand(using: &rng)
+            while let seat = g.toAct {
+                // The same playing style on both sides, so only skill differs.
+                let bot = Bot.forSeat(index / 2 % 5 + 1, skill: seat == seatOfA ? a : b)
+                g.apply(bot.decide(BotView(g)!, using: &rng))
+            }
+        }
+        if g.players[seatOfA].stack > 0 { lock.lock(); wins += 1; lock.unlock() }
+    }
+    return Double(wins) / Double(games)
+}
+
+final class SkillTests: XCTestCase {
+    func testIntermediateBeatsBeginner() {
+        let rate = winRate(.intermediate, against: .beginner, games: 200)
+        print("intermediate v beginner", rate)
+        XCTAssertGreaterThan(rate, 0.55)
+    }
+
+    func testExpertBeatsIntermediate() {
+        let rate = winRate(.expert, against: .intermediate, games: 200)
+        print("expert v intermediate", rate)
+        XCTAssertGreaterThan(rate, 0.55)
+    }
+
+    func testTenPlayerTable() {
+        var rng = SeededRNG(state: 5)
+        var g = HoldemGame(names: ["You"] + (1...9).map { "P\($0)" })
+        for _ in 0..<30 where !g.isGameOver {
+            g.startHand(using: &rng)
+            while let seat = g.toAct { XCTAssertTrue(g.apply(Bot.forSeat(seat, skill: .expert).decide(BotView(g)!, using: &rng))) }
+            XCTAssertEqual(g.players.reduce(0) { $0 + $1.stack }, 10_000)
+        }
+    }
+}
+
+final class EarlyActionTests: XCTestCase {
+    /// Seat 1 acts first, then seat 2, then the human on the small blind.
+    private func dealtGame() -> HoldemGame {
+        var g = HoldemGame(stacks: [1000, 1000, 1000, 1000], button: 2)
+        g.startHand(deck: stacked(""))
+        XCTAssertEqual(g.button, 3)
+        XCTAssertEqual(g.toAct, 2)
+        return g
+    }
+
+    func testEarlyFold() {
+        var g = dealtGame()
+        let early = EarlyAction(.checkOrFold, in: g)!
+        g.apply(.call)
+        g.apply(.call)
+        XCTAssertEqual(g.toAct, 0)
+        XCTAssertEqual(early.resolve(in: g), .act(.fold))
+    }
+
+    func testEarlyCallHoldsOnlyAtTheSamePrice() {
+        var g = dealtGame()
+        let early = EarlyAction(.checkOrCall, in: g)!
+        g.apply(.call)
+        var raised = g
+        g.apply(.call)
+        XCTAssertEqual(early.resolve(in: g), .act(.call))
+        raised.apply(.raise(to: 100))
+        XCTAssertEqual(raised.toAct, 0)
+        XCTAssertEqual(early.resolve(in: raised), .cancelledByRaise)
+    }
+
+    func testEarlyFoldChecksWhenFree() {
+        var g = HoldemGame(stacks: [1000, 1000, 1000], button: 0)  // the human is the big blind
+        g.startHand(deck: stacked(""))
+        let early = EarlyAction(.checkOrFold, in: g)!
+        g.apply(.call)
+        g.apply(.call)
+        XCTAssertEqual(early.resolve(in: g), .act(.check))
+    }
+
+    func testNewCardsCancel() {
+        var g = dealtGame()
+        g.apply(.call)
+        g.apply(.call)
+        g.apply(.call)
+        let early = EarlyAction(.checkOrFold, in: g)!
+        g.apply(.check)
+        XCTAssertEqual(g.street, .flop)
+        XCTAssertEqual(g.toAct, 0)
+        XCTAssertEqual(early.resolve(in: g), .cancelledByNewCards)
+    }
+
+    func testUnavailableOnOwnTurnOrAfterFolding() {
+        var g = dealtGame()
+        g.apply(.call)
+        g.apply(.call)
+        XCTAssertNil(EarlyAction(.checkOrFold, in: g))
+        g.apply(.fold)
+        XCTAssertNil(EarlyAction(.checkOrFold, in: g))
+    }
+}
+
 final class NarratorTests: XCTestCase {
     func testOpeningIsSpokenInFull() {
         var g = HoldemGame(names: ["You", "Maya", "Theo"])

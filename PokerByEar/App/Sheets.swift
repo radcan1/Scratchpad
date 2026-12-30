@@ -30,6 +30,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SettingsKey.briefSpeech) private var briefSpeech = false
     @AppStorage(SettingsKey.opponents) private var opponents = 3
+    @AppStorage(SettingsKey.skill) private var skill = Skill.intermediate
     @State private var confirmingNewGame = false
 
     var body: some View {
@@ -41,10 +42,13 @@ struct SettingsView: View {
                     Text("Leaves out the dealer, other players' blinds, returned chips and the pot on your turn.")
                 }
                 Section {
-                    Stepper("Opponents: \(opponents)", value: $opponents, in: 1...5)
+                    Picker("Opponents' skill", selection: $skill) {
+                        ForEach(Skill.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    Stepper("Opponents: \(opponents)", value: $opponents, in: 1...9)
                     Button("Start new game", role: .destructive) { confirmingNewGame = true }
                 } footer: {
-                    Text("A new number of opponents applies from the next new game.")
+                    Text("Skill changes at once. A new number of opponents applies from the next new game.")
                 }
             }
             .navigationTitle("Settings")
@@ -65,10 +69,17 @@ struct SettingsView: View {
 struct HelpView: View {
     @Environment(\.dismiss) private var dismiss
 
+    private let gestures = [
+        "Two-finger double tap: check or call. After you fold it skips to the result, and between hands it deals the next one.",
+        "Two-finger scrub, a quick Z shape: fold. If checking is free, it checks instead. The Fold button always folds.",
+        "Three-finger swipe up: choose a raise. Swipe up or down with one finger to change the amount, then two-finger double tap to bet it, or two-finger scrub to cancel.",
+        "Before your turn, the same double tap or scrub chooses early. Repeat it to change your mind. New cards cancel an early choice, and a raise cancels an early call.",
+        "Going all in always asks you to confirm.",
+    ]
+
     private let controls = [
-        "Two-finger double tap anywhere on the table to hear your cards, the board, the pot and whose turn it is.",
-        "The middle button at the bottom is always the next step: check or call, skip to the result after you fold, or next hand. You can leave VoiceOver on it.",
-        "Swipe up or down on Raise amount to change it by one big blind, or use the four preset buttons. Nothing is bet until you activate the raise button.",
+        "The Summary button at the top left speaks your cards, the board, the pot and whose turn it is. Table summary is also in the actions of the last announcement, your cards and the board.",
+        "Every gesture also has a button at the bottom. The middle one is always the next step, so you can leave VoiceOver on it.",
         "The first item on the table is the last thing announced, in case you missed it. History has everything before that.",
         "Use the Headings rotor to move between your cards, the board and the players.",
         "On a keyboard, Command 1 folds, Command 2 is the middle button, Command 3 raises, and Command S speaks the summary.",
@@ -96,7 +107,8 @@ struct HelpView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Controls") { ForEach(controls, id: \.self) { Text($0) } }
+                Section("Table gestures") { ForEach(gestures, id: \.self) { Text($0) } }
+                Section("Other controls") { ForEach(controls, id: \.self) { Text($0) } }
                 Section("Rules") { ForEach(rules, id: \.self) { Text($0) } }
                 Section("Hands, best first") { ForEach(rankings, id: \.self) { Text($0) } }
             }
